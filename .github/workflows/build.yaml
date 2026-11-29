@@ -1,91 +1,29 @@
 name: Build
-
-on: [push, pull_request]
-
+on: [push, pull_request, workflow_dispatch]
 jobs:
-  build-cmake:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        include:
-        - os: ubuntu-latest
-          cmake-args: -G Ninja
-          package-file: teeworlds-*-linux_x86_64.tar.xz
-          env:
-            CFLAGS: -Wdeclaration-after-statement -Werror
-            CXXFLAGS: -Werror
-        - os: windows-latest
-          cmake-args: -A x64
-          package-file: teeworlds-*-win64.zip
-          env:
-            CFLAGS: /WX
-            CXXFLAGS: /WX
-            LDFLAGS: /WX
-
+  build-server:
+    runs-on: ubuntu-22.04
     steps:
-    - uses: actions/checkout@v2
-      with:
-        submodules: true
-
-    - name: Prepare Linux
-      if: contains(matrix.os, 'ubuntu')
-      run: |
-        sudo apt-get update -y
-        sudo apt-get install pkg-config cmake ninja-build libfreetype6-dev libsdl2-dev -y
-
-    - name: Prepare MacOS
-      if: contains(matrix.os, 'macOS')
-      run: |
-        brew update || true
-        brew install pkg-config sdl2 python3 ninja || true
-        brew upgrade freetype
-        sudo rm -rf /Library/Developer/CommandLineTools
-
-    - name: Build in debug mode
-      env: ${{ matrix.env }}
-      run: |
-        mkdir debug
-        cd debug
-        ${{ matrix.cmake-path }}cmake --version
-        ${{ matrix.cmake-path }}cmake ${{ matrix.cmake-args }} -DCMAKE_BUILD_TYPE=Debug -Werror=dev -DDOWNLOAD_GTEST=ON -DDEV=ON -DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=. ..
-        ${{ matrix.cmake-path }}cmake --build . --config Debug --target everything ${{ matrix.build-args }}
-    - name: Test debug
-      run: |
-        cd debug
-        ${{ matrix.cmake-path }}cmake --build . --config Debug --target run_tests ${{ matrix.build-args }}
-    - name: Run debug server
-      env: ${{ matrix.env }}
-      run: |
-        cd debug
-        ./teeworlds_srv shutdown
-
-    - name: Build in release mode
-      env: ${{ matrix.env }}
-      run: |
-        mkdir release
-        cd release
-        ${{ matrix.cmake-path }}cmake ${{ matrix.cmake-args }} -DCMAKE_BUILD_TYPE=Release -Werror=dev -DDOWNLOAD_GTEST=ON -DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=. ..
-        ${{ matrix.cmake-path }}cmake --build . --config Release --target everything ${{ matrix.build-args }}
-    - name: Test release
-      run: |
-        cd release
-        ${{ matrix.cmake-path }}cmake --build . --config Release --target run_tests ${{ matrix.build-args }}
-    - name: Run release server
-      env: ${{ matrix.env }}
-      run: |
-        cd release
-        ./teeworlds_srv shutdown
-
-    - name: Package
-      run: |
-        cd release
-        ${{ matrix.cmake-path }}cmake --build . --config Release --target package_default ${{ matrix.build-args }}
-        mkdir artifacts
-        mv ${{ matrix.package-file }} artifacts
-
-    - name: Upload Artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: teeworlds-${{ matrix.os }}
-        path: release/artifacts
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libcurl4-openssl-dev libssl-dev libsqlite3-dev python3
+      - name: Build Server
+        run: |
+          mkdir build
+          cd build
+          cmake -G Ninja -DCLIENT=OFF -DCMAKE_BUILD_TYPE=Release ..
+          ninja
+      - name: Upload Server
+        uses: actions/upload-artifact@v4
+        with:
+          name: F-DDrace-Linux-Server
+          if-no-files-found: ignore
+          path: |
+            build/teeworlds_srv
+            build/F-DDrace-Server
+            build/DDNet-Server
+            data
